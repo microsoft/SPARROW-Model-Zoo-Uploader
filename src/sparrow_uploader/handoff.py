@@ -34,8 +34,22 @@ def prepare_submit_command(
     return cmd
 
 
-def submit_command(ws: Workspace, zip_path: Path) -> list[str]:
-    return _base("submit", ws) + ["--zip", str(Path(zip_path).resolve()), "--confirm-public"]
+def submit_command(
+    ws: Workspace,
+    zip_path: Path,
+    *,
+    repo: str = SUBMISSION_REPO,
+    pr: int | None = None,
+    expected_sha256: str | None = None,
+) -> list[str]:
+    cmd = _base("submit", ws) + ["--zip", str(Path(zip_path).resolve())]
+    if repo != SUBMISSION_REPO or pr is not None:
+        cmd += ["--repo", repo]
+    if pr is not None:
+        cmd += ["--pr", str(int(pr))]
+    if expected_sha256:
+        cmd += ["--expected-sha256", expected_sha256]
+    return cmd + ["--confirm-public"]
 
 
 def status_command(ws: Workspace, repo: str, pr: int) -> list[str]:

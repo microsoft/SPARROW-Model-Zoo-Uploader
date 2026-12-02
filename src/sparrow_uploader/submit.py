@@ -14,7 +14,7 @@ from typing import Any
 
 from .handoff import SUBMISSION_REPO
 from .package import verify
-from .workspace import UploaderError, Workspace, sha256_file
+from .workspace import GateFailed, UploaderError, Workspace, sha256_file
 
 BANNER = (
     "> **UNREVIEWED SUBMISSION.** Not part of the Sparrow model zoo. Do not use for inference. "
@@ -91,8 +91,50 @@ def submit(
     pr: int | None = None,
     confirm_public: bool = False,
     dry_run: bool = False,
+    expected_sha256: str | None = None,
 ) -> dict[str, Any]:
-    zpath = _zip_for(ws, zip_path)
+    src = _zip_for(ws, zip_path)
+    if not src.is_file():
+        raise UploaderError(f"zip not found: {src}")
+    # Verify, hash and upload one private snapshot, so bytes changed at the source path after
+    # verification (or after the preview) are never sent.
+    with tempfile.TemporaryDirectory(prefix="sparrow-submit-") as tmp:
+        folder = Path(tmp)
+        zpath = folder / src.name
+        shutil.copyfile(src, zpath)
+        return _submit_snapshot(
+            ws, zpath, folder, repo=repo, token=token, pr=pr, confirm_public=confirm_public,
+            dry_run=dry_run, expected_sha256=expected_sha256,
+        )
+
+
+def _check_preparation(ws: Workspace) -> None:
+    prep = ws.read_evidence("prepare_submit")
+    if prep is not None and prep.get("result") != "pass":
+        raise GateFailed(
+            f"the latest prepare-submit failed (stage {prep.get('failed_stage', 'unknown')}): "
+            "fix it and re-run prepare-submit; an earlier prepared package is not uploaded"
+        )
+
+
+def _submit_snapshot(
+    ws: Workspace,
+    zpath: Path,
+    folder: Path,
+    *,
+    repo: str,
+    token: str | None,
+    pr: int | None,
+    confirm_public: bool,
+    dry_run: bool,
+    expected_sha256: str | None,
+) -> dict[str, Any]:
+    zip_sha = sha256_file(zpath)
+    if expected_sha256 and zip_sha != expected_sha256.strip().lower():
+        raise UploaderError(
+            f"the zip changed since the preview (sha256 {zip_sha}, previewed {expected_sha256}): "
+            "nothing was uploaded; re-run prepare-submit and confirm the new preview"
+        )
     check = verify(zpath)
     if check["result"] != "pass":
         raise UploaderError(
@@ -104,7 +146,6 @@ def submit(
         raise UploaderError(
             f"zip is for model {sub.get('model_id')!r}, not {ws.model_id!r}"
         )
-    zip_sha = sha256_file(zpath)
     stamp = (
         "".join(c for c in str(sub.get("created_at", "")) if c.isalnum())
         or zip_sha[:12]
@@ -122,6 +163,7 @@ def submit(
     }
     if dry_run:
         return {"result": "pass", "dry_run": True, **plan}
+    _check_preparation(ws)
     if not confirm_public:
         raise UploaderError(
             "the pull request and its files are public on Hugging Face as soon as they are "
@@ -135,38 +177,37 @@ def submit(
             "https://huggingface.co/settings/tokens)"
         )
     api = _api(tok)
-    with tempfile.TemporaryDirectory(prefix="sparrow-submit-") as tmp:
-        folder = Path(tmp)
-        shutil.copy2(zpath, folder / zpath.name)
-        (folder / "submission.json").write_text(
-            json.dumps(sub, indent=2) + "\n", encoding="utf-8"
-        )
-        # Front matter stops Hugging Face's "missing yaml metadata" warning on upload.
-        (folder / "README.md").write_text(
-            "---\ntags:\n- sparrow-submission\n---\n"
-            + _readme(sub, zpath.name, zip_sha),
-            encoding="utf-8",
-        )
-        kwargs: dict[str, Any] = {
-            "repo_id": repo,
-            "folder_path": str(folder),
-            "path_in_repo": path_in_repo,
-            "repo_type": "model",
-            "commit_message": title,
-            "commit_description": _readme(sub, zpath.name, zip_sha),
-        }
-        if pr is not None:
-            kwargs["revision"] = f"refs/pr/{int(pr)}"
-        else:
-            kwargs["create_pr"] = True
-        try:
-            info = api.upload_folder(**kwargs)
-        except (
-            Exception
-        ) as exc:  # huggingface_hub raises HTTP and network errors of many types
-            raise UploaderError(
-                f"upload to {repo} failed: {type(exc).__name__}: {exc}"
-            ) from exc
+    (folder / "submission.json").write_text(
+        json.dumps(sub, indent=2) + "\n", encoding="utf-8"
+    )
+    # Front matter stops Hugging Face's "missing yaml metadata" warning on upload.
+    (folder / "README.md").write_text(
+        "---\ntags:\n- sparrow-submission\n---\n"
+        + _readme(sub, zpath.name, zip_sha),
+        encoding="utf-8",
+    )
+    if sha256_file(zpath) != zip_sha:  # the snapshot is private; this guards against bugs
+        raise UploaderError("the upload snapshot changed after verification; nothing was uploaded")
+    kwargs: dict[str, Any] = {
+        "repo_id": repo,
+        "folder_path": str(folder),
+        "path_in_repo": path_in_repo,
+        "repo_type": "model",
+        "commit_message": title,
+        "commit_description": _readme(sub, zpath.name, zip_sha),
+    }
+    if pr is not None:
+        kwargs["revision"] = f"refs/pr/{int(pr)}"
+    else:
+        kwargs["create_pr"] = True
+    try:
+        info = api.upload_folder(**kwargs)
+    except (
+        Exception
+    ) as exc:  # huggingface_hub raises HTTP and network errors of many types
+        raise UploaderError(
+            f"upload to {repo} failed: {type(exc).__name__}: {exc}"
+        ) from exc
     pr_num = pr if pr is not None else getattr(info, "pr_num", None)
     pr_url = getattr(info, "pr_url", None) or (
         f"https://huggingface.co/{repo}/discussions/{pr_num}" if pr_num else None

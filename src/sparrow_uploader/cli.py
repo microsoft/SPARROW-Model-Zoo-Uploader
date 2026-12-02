@@ -197,6 +197,7 @@ def cmd_submit(a):
         pr=a.pr,
         confirm_public=a.confirm_public,
         dry_run=a.dry_run,
+        expected_sha256=a.expected_sha256,
     )
     if out.get("result") == "pass" and not out.get("dry_run") and out.get("pr_num"):
         out["next_command"] = status_command(ws, out["repo"], out["pr_num"])
@@ -498,6 +499,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sp.add_argument(
         "--dry-run", action="store_true", help="show what would be uploaded"
+    )
+    sp.add_argument(
+        "--expected-sha256",
+        help="refuse to upload unless the zip has this sha256 (prepare-submit sets it to the "
+        "previewed hash)",
     )
 
     sp = stage(

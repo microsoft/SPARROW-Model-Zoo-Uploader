@@ -203,8 +203,14 @@ sparrow-uploader prepare-submit --model-id $M --out dist   # lint, package, veri
 failure (`"result": "fail"` with the failed `stage`). It never logs in or uploads. On success it
 prints `"stage": "ready_for_confirmation"`, the destination, the zip with its size and sha256,
 the upload preview, and `next_command`: the exact `submit ... --confirm-public` command, with
-absolute paths. A packaged zip is not yet submitted. The single steps (`lint`, `package`,
-`verify`) still work on their own.
+absolute paths and `--expected-sha256` set to the previewed zip hash. A packaged zip is not yet
+submitted. The single steps (`lint`, `package`, `verify`) still work on their own.
+
+`submit` copies the zip to a private snapshot, verifies and hashes that snapshot, and uploads only
+those bytes. With `--expected-sha256` it refuses, before any upload, when the zip no longer
+matches the preview (for example after a re-package): re-run `prepare-submit` and confirm the new
+preview. If the latest `prepare-submit` failed, `submit --confirm-public` refuses to upload an
+older package until a new `prepare-submit` passes (`--dry-run` still works).
 
 Every command prints JSON on stdout. Exit codes: `0` pass or warn, `1` gate failed, `2` usage or
 input error. `sparrow-uploader <command> --help` lists all options;
@@ -222,7 +228,8 @@ uv tool install 'sparrow-model-uploader[submit] @ git+https://github.com/microso
 sparrow-uploader prepare-submit --model-id my-detector --out dist   # checks + preview, no upload
 # read the preview; run the printed next_command only if you agree to a public upload, e.g.
 sparrow-uploader submit --model-id my-detector --workspace /abs/.sparrow-upload \
-  --zip /abs/dist/my-detector-submission.zip --confirm-public       # open the pull request
+  --zip /abs/dist/my-detector-submission.zip --expected-sha256 <previewed sha256> \
+  --confirm-public                                                  # open the pull request
 sparrow-uploader status --model-id my-detector                      # review state and comments
 ```
 
@@ -234,8 +241,11 @@ Submit only weights you are allowed to redistribute. Pull requests are never mer
 maintainers review the submission, publish approved models to the zoo (Zenodo release and
 catalogue) through their own release process, comment the decision and close the pull request.
 Publishing to Zenodo is maintainer-only; the uploader never does it. To answer review comments, fix the bundle,
-re-run `package`, then `submit --pr <number> --confirm-public` to push a new revision to the same
-pull request. See the [submission guide](docs/user-guide.md) for what the reviewer checks.
+re-run `prepare-submit`, and after agreeing to its preview run its new `next_command`. Once a
+submission is recorded, `prepare-submit` previews an update of the recorded pull request on the
+recorded repository, and its `next_command` carries `--repo` and `--pr`, so it pushes a new
+revision to the same pull request instead of opening another one. See the
+[submission guide](docs/user-guide.md) for what the reviewer checks.
 
 ## What gets checked
 

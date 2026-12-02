@@ -157,8 +157,15 @@ The hand-off has two steps:
 review or for your changes; a closed one has a decision in its last comment. Pull requests are
 never merged.
 
-To answer a review comment, fix the bundle, re-run `package`, and push a new revision to the same
-pull request with `submit --pr <number> --confirm-public`.
+To answer a review comment, fix the bundle and re-run `prepare-submit`. Once a submission is
+recorded, its preview is an update of the same pull request on the same repository, and the
+printed command (with `--repo` and `--pr`) pushes a new revision there after you agree to it.
+
+The printed command is bound to the previewed zip hash (`--expected-sha256`): if the zip changes
+after the preview, `submit` uploads nothing and asks you to re-run `prepare-submit`. `submit`
+uploads a private, verified snapshot of the zip, never bytes that changed after the check. If the
+latest `prepare-submit` failed, `submit` refuses to upload an older package until a new
+`prepare-submit` passes.
 
 On review:
 
