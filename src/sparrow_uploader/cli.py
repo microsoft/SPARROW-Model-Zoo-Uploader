@@ -151,9 +151,31 @@ def cmd_lint(a):
 
 
 def cmd_package(a):
+    from .handoff import destination, prepare_submit_command
     from .package import package
 
-    return package(_ws(a), out_dir=a.out, hf_username=a.hf_username)
+    ws = _ws(a)
+    out = package(ws, out_dir=a.out, hf_username=a.hf_username)
+    if out.get("result") == "pass":
+        out["destination"] = destination()
+        out["next_command"] = prepare_submit_command(ws, a.out, a.hf_username)
+        out["next_step"] = (
+            "packaging is not submission: run next_command to re-check and preview the "
+            "Hugging Face pull request, then ask the submitter to confirm the public upload"
+        )
+    return out
+
+
+def cmd_prepare_submit(a):
+    from .prepare import prepare_submit
+
+    return prepare_submit(
+        _ws(a),
+        out_dir=a.out,
+        hf_username=a.hf_username,
+        catalog=a.catalog,
+        offline=a.offline,
+    )
 
 
 def cmd_verify(a):
@@ -163,10 +185,12 @@ def cmd_verify(a):
 
 
 def cmd_submit(a):
+    from .handoff import status_command
     from .submit import submit
 
-    return submit(
-        _ws(a),
+    ws = _ws(a)
+    out = submit(
+        ws,
         zip_path=a.zip,
         repo=a.repo,
         token=a.token,
@@ -174,6 +198,9 @@ def cmd_submit(a):
         confirm_public=a.confirm_public,
         dry_run=a.dry_run,
     )
+    if out.get("result") == "pass" and not out.get("dry_run") and out.get("pr_num"):
+        out["next_command"] = status_command(ws, out["repo"], out["pr_num"])
+    return out
 
 
 def cmd_status(a):
@@ -434,7 +461,24 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--out", type=Path)
     sp.add_argument("--hf-username")
 
-    from .submit import SUBMISSION_REPO
+    sp = stage(
+        "prepare-submit",
+        cmd_prepare_submit,
+        "lint, package, verify and preview the Hugging Face submission (no upload, no auth); "
+        "prints the exact `submit --confirm-public` command to run after the submitter agrees",
+    )
+    sp.add_argument(
+        "--out", type=Path, help="zip output dir (default <workspace>/<model_id>/dist)"
+    )
+    sp.add_argument("--hf-username")
+    sp.add_argument(
+        "--catalog",
+        type=Path,
+        help="local catalog.toml (default: fetch the published one)",
+    )
+    sp.add_argument("--offline", action="store_true", help="skip catalog checks")
+
+    from .handoff import SUBMISSION_REPO
 
     sp = stage(
         "submit",

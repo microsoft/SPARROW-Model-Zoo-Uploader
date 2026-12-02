@@ -12,10 +12,10 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+from .handoff import SUBMISSION_REPO
 from .package import verify
 from .workspace import UploaderError, Workspace, sha256_file
 
-SUBMISSION_REPO = "ai-for-good-lab/sparrow-model-zoo-submission"
 BANNER = (
     "> **UNREVIEWED SUBMISSION.** Not part of the Sparrow model zoo. Do not use for inference. "
     "The zoo admin reviews it; this pull request is never merged."

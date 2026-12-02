@@ -4,6 +4,11 @@ This guide explains what to prepare before you submit a model to the Sparrow mod
 uploader checks, and what happens after you hand over the package. For installation and the
 command reference, see the [README](../README.md).
 
+Where your submission goes: a public pull request on the Hugging Face repository
+`ai-for-good-lab/sparrow-model-zoo-submission`. That is where your part ends. The zoo maintainers
+review the pull request and publish approved models to the zoo (Zenodo release and catalogue).
+You never upload to Zenodo yourself and need no Zenodo account or token.
+
 ## 1. Before you start
 
 ### Is the model in scope?
@@ -118,7 +123,10 @@ Lint compares your model with the published zoo catalogue:
 
 ## 3. The submission package
 
-`package` builds `<model_id>-submission.zip` and `verify` re-checks it. The package holds the
+`prepare-submit` runs `lint`, builds `<model_id>-submission.zip` with `package`, re-checks it
+with `verify`, and shows the upload preview (`submit --dry-run`). It stops at the first failure
+and names the failed stage; it never logs in to Hugging Face or uploads. A built zip is not yet a
+submission. The package holds the
 engine bundle, the zoo compliance files (`ATTRIBUTION.md`, `CONVERSION.md`, `SOURCE.md`,
 `SOURCE_ARTIFACT.json`), the evidence of every check, your reference predictions, and
 `submission.json`.
@@ -133,13 +141,21 @@ The agent asks before anything is uploaded or any issue is opened.
 
 ## 4. Submission and review
 
-`submit --confirm-public` uploads the zip, `submission.json` and a short README to
-`submissions/<model_id>/<timestamp>/` in a new pull request on the Hugging Face repository
-`ai-for-good-lab/sparrow-model-zoo-submission`. You need a Hugging Face Write token. The pull
-request is public from the moment it is opened, so only submit weights you may redistribute.
-`submit --dry-run` shows what would be uploaded without uploading. `status` prints the pull
-request state and its comments. An open pull request is waiting for review or for your changes;
-a closed one has a decision in its last comment. Pull requests are never merged.
+The hand-off has two steps:
+
+1. **Hugging Face intake (you).** After you read the `prepare-submit` preview and agree to a
+   public upload, run the `submit ... --confirm-public` command it printed (your agent runs it for
+   you once you say yes). It uploads the zip, `submission.json` and a short README to
+   `submissions/<model_id>/<timestamp>/` in a new pull request on the Hugging Face repository
+   `ai-for-good-lab/sparrow-model-zoo-submission`, and prints the pull request link and the
+   `status` command for it. You need a Hugging Face Write token. The pull request is public from
+   the moment it is opened, so only submit weights you may redistribute.
+2. **Publishing (maintainers only).** The zoo maintainers review the pull request and publish
+   approved models to the zoo (Zenodo release and catalogue) with their own release tools.
+
+`status` prints the pull request state and its comments. An open pull request is waiting for
+review or for your changes; a closed one has a decision in its last comment. Pull requests are
+never merged.
 
 To answer a review comment, fix the bundle, re-run `package`, and push a new revision to the same
 pull request with `submit --pr <number> --confirm-public`.

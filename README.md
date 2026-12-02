@@ -3,8 +3,11 @@
 **An agent toolkit for putting your model in the Sparrow model zoo.** Give an AI coding agent
 one prompt. It installs the tools it needs, converts your image model to a
 [Sparrow Engine](https://github.com/microsoft/SPARROW-Engine) bundle, proves the converted model
-gives the same results as the original, packages it with that proof, and submits it to the
-Sparrow model zoo for review. You answer a few questions; you do not need to install anything
+gives the same results as the original, packages it with that proof, and, after you agree to a
+public upload, submits it as a pull request on the Hugging Face submission repository
+[`ai-for-good-lab/sparrow-model-zoo-submission`](https://huggingface.co/ai-for-good-lab/sparrow-model-zoo-submission).
+The zoo maintainers review that pull request and publish approved models to the zoo (Zenodo
+release and catalogue); contributors never publish to Zenodo themselves. You answer a few questions; you do not need to install anything
 or write code.
 
 ![You paste one prompt, your AI agent sets up, converts, checks and packages the model, and the Sparrow model zoo reviews and publishes it](docs/images/agentic-workflow.svg)
@@ -49,7 +52,7 @@ Open your agent in an empty folder and paste this prompt, with your model filled
 ```text
 Get https://github.com/microsoft/SPARROW-Model-Zoo-Uploader and follow its skill,
 skills/sparrow-model-uploader/SKILL.md, to convert my model and submit it to the
-Sparrow model zoo. Set up every tool you need yourself, explain each step to me in
+Sparrow model zoo's Hugging Face submission repository. Set up every tool you need yourself, explain each step to me in
 plain words, and ask me before installing anything that needs administrator rights.
 
 My model: <download link, file path, or model name>
@@ -126,9 +129,10 @@ flowchart LR
     A[1. Check<br/>doctor · init<br/>tools, licence, source, rights,<br/>your parity images] --> B[2. Convert<br/>agent exports ONNX<br/>validate · fit<br/>checker, CPU run, engine contract]
     B --> C[3. Bundle<br/>scaffold · model card · smoke<br/>manifest, labels, run in spe]
     C --> D{4. Parity<br/>raw tensors, then<br/>original code vs spe}
-    D -- pass --> E[5. Package<br/>lint · package · verify<br/>zip with evidence and<br/>draft catalogue row]
+    D -- pass --> E[5. Prepare<br/>prepare-submit: lint · package ·<br/>verify · upload preview<br/>no upload, no login]
     D -- classifier delta 0.01–0.05:<br/>you accept with a reason --> E
-    E --> F([6. Zoo review<br/>rights checked,<br/>model set to hosted])
+    E -- you agree to a<br/>public upload --> G[6. Submit<br/>returned submit command<br/>Hugging Face pull request · status]
+    G --> F([7. Maintainers<br/>review the pull request,<br/>publish to Zenodo and catalogue])
     A -. not an image model or<br/>licence unknown .-> X([Stop or<br/>engine-gap report])
     B -. no engine contract fits .-> X
     D -. fail .-> B
@@ -192,10 +196,15 @@ sparrow-uploader scaffold --model-id $M --labels labels.txt --license-file LICEN
 sparrow-uploader smoke --model-id $M
 sparrow-uploader parity raw --model-id $M --source-torchscript model.pt
 sparrow-uploader parity pipeline --model-id $M --reference reference_predictions.json
-sparrow-uploader lint --model-id $M
-sparrow-uploader package --model-id $M --out dist
-sparrow-uploader verify dist/$M-submission.zip
+sparrow-uploader prepare-submit --model-id $M --out dist   # lint, package, verify, upload preview
 ```
+
+`prepare-submit` runs `lint`, `package`, `verify` and `submit --dry-run` and stops at the first
+failure (`"result": "fail"` with the failed `stage`). It never logs in or uploads. On success it
+prints `"stage": "ready_for_confirmation"`, the destination, the zip with its size and sha256,
+the upload preview, and `next_command`: the exact `submit ... --confirm-public` command, with
+absolute paths. A packaged zip is not yet submitted. The single steps (`lint`, `package`,
+`verify`) still work on their own.
 
 Every command prints JSON on stdout. Exit codes: `0` pass or warn, `1` gate failed, `2` usage or
 input error. `sparrow-uploader <command> --help` lists all options;
@@ -210,15 +219,21 @@ It needs the `[submit]` extra and a Hugging Face **Write** token
 
 ```bash
 uv tool install 'sparrow-model-uploader[submit] @ git+https://github.com/microsoft/SPARROW-Model-Zoo-Uploader'
-sparrow-uploader submit --model-id my-detector --dry-run          # what would be uploaded
-sparrow-uploader submit --model-id my-detector --confirm-public   # open the pull request
-sparrow-uploader status --model-id my-detector                    # review state and comments
+sparrow-uploader prepare-submit --model-id my-detector --out dist   # checks + preview, no upload
+# read the preview; run the printed next_command only if you agree to a public upload, e.g.
+sparrow-uploader submit --model-id my-detector --workspace /abs/.sparrow-upload \
+  --zip /abs/dist/my-detector-submission.zip --confirm-public       # open the pull request
+sparrow-uploader status --model-id my-detector                      # review state and comments
 ```
+
+`submit` prints the pull request link and a `next_command` for `status` with the actual
+repository and pull request number.
 
 The pull request and its files are **public** as soon as they are uploaded, before any review.
 Submit only weights you are allowed to redistribute. Pull requests are never merged: the zoo
-admin reviews the submission, publishes approved models through the zoo's release process,
-comments the decision and closes the pull request. To answer review comments, fix the bundle,
+maintainers review the submission, publish approved models to the zoo (Zenodo release and
+catalogue) through their own release process, comment the decision and close the pull request.
+Publishing to Zenodo is maintainer-only; the uploader never does it. To answer review comments, fix the bundle,
 re-run `package`, then `submit --pr <number> --confirm-public` to push a new revision to the same
 pull request. See the [submission guide](docs/user-guide.md) for what the reviewer checks.
 
