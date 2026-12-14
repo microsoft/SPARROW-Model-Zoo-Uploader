@@ -9,6 +9,30 @@ Where your submission goes: a public pull request on the Hugging Face repository
 review the pull request and publish approved models to the zoo (Zenodo release and catalogue).
 You never upload to Zenodo yourself and need no Zenodo account or token.
 
+## Following or resuming the upload
+
+Use the [15-step checklist](../skills/sparrow-model-uploader/references/upload-checklist.md)
+with the [step-by-step commands](../skills/sparrow-model-uploader/SKILL.md#stages).
+The agent shows the steps first. When `init` succeeds it prints `checklist`, the path to
+`UPLOAD_CHECKLIST.md` in your model's workspace. The agent, or you if working manually,
+fills in this copy. The commands do not tick boxes. The file stays local, even when you
+submit. Running `init --force` preserves the notes, not the validity of earlier results.
+
+Expect one current step, its result and the next action. For example:
+
+> S8 engine run: passed on 8 images. Next: S9 compare the original and converted outputs.
+
+The agent can leave the checklist only for a proven blocker or a specific extra action
+you approve. It records the reason, one action and the exact step to return to. For
+example, if the reference script needs a missing library, it fixes that dependency
+and immediately retries the comparison. It does not start benchmarking other models.
+If still blocked, it tells you what it needs instead of switching tasks.
+
+After an interruption, give the agent your checklist path. It checks the evidence, resumes
+at the first unfinished or invalidated step and continues. If the upload might already
+have happened, it checks the receipt first. A note or a prior approval is not permission
+to upload different files.
+
 ## 1. Before you start
 
 ### Is the model in scope?
@@ -68,9 +92,9 @@ not run parity for you and would send the submission back. Run
 | Raw parity | Identical seeded tensors through the original model and the ONNX file | Conversion errors (wrong ops, dropped layers, precision loss) |
 | Pipeline parity | The original inference code on your images vs `spe` on the same files | Preprocessing differences: resize method, interpolation, channel order, normalisation |
 
-If raw parity passes and pipeline parity fails, the conversion is fine and the preprocessing
-settings in the manifest are wrong. The agent changes them, re-scaffolds (your edited model card
-is kept) and re-runs the checks.
+If raw parity passes but pipeline parity fails, the agent checks the reported error and
+compares preprocessing with the original. If settings need correction, it regenerates
+the manifest (your edited model card is kept) and repeats the checks.
 
 ### Gate thresholds
 
@@ -89,7 +113,7 @@ When a resize kernel cannot be reproduced exactly, a classifier with identical w
 a few hundredths away from the reference. If top-1 agrees on every image and the maximum
 probability delta is between 0.01 and 0.05, the result is `needs_decision`:
 
-1. The agent first tries the other interpolation options.
+1. The agent checks the original resize method and tests only plausible corrections.
 2. If the delta stays in the band, it shows you the delta, the affected files and what it tried.
 3. You choose: investigate further, or accept with a written reason
    (`--accept-delta "<reason>"`). The reason is printed in the model card and flagged to the
@@ -153,9 +177,10 @@ The hand-off has two steps:
 2. **Publishing (maintainers only).** The zoo maintainers review the pull request and publish
    approved models to the zoo (Zenodo release and catalogue) with their own release tools.
 
-`status` prints the pull request state and its comments. An open pull request is waiting for
-review or for your changes; a closed one has a decision in its last comment. Pull requests are
-never merged.
+The agent runs the returned `status` command for that exact pull request and reports the
+link and state. `draft` or `open` means submitted for review, not published. A closed one
+has a decision in its last comment. Pull requests are never merged. This ends the upload;
+the agent does not act on review comments without your agreement.
 
 To answer a review comment, fix the bundle and re-run `prepare-submit`. Once a submission is
 recorded, its preview is an update of the same pull request on the same repository, and the
@@ -189,5 +214,7 @@ On review:
 | Three failed conversion attempts, or no engine contract fits | The agent writes `engine_gap_report.md`; with your consent it opens an issue on Sparrow Engine |
 | A gate fails | The agent fixes the cause and re-runs; thresholds are not changed |
 | A fact for the model card is unknown | The agent asks you |
+| The upload timed out and there is no matching receipt | Check Hugging Face for the submission before considering another attempt. Do not blindly retry |
+| The upload succeeded but the status check failed | Keep the pull request link and retry `status` only |
 
 Bugs in the uploader itself: see [SUPPORT.md](../SUPPORT.md).

@@ -16,6 +16,7 @@ from .compliance import (
     ultralytics_license_warning,
     uses_ultralytics,
 )
+from .install_skill import skill_source
 from .workspace import UploaderError, Workspace, now_iso, sha256_file
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
@@ -45,6 +46,20 @@ def list_images(directory: Path) -> list[Path]:
         for p in directory.rglob("*")
         if p.is_file() and p.suffix.lower() in IMAGE_EXTS
     )
+
+
+def _start_checklist(ws: Workspace) -> Path:
+    """Even init --force refreshes provenance, not the contributor's progress notes."""
+    path = ws.root / "UPLOAD_CHECKLIST.md"
+    template = skill_source() / "references" / "upload-checklist.md"
+    content = template.read_bytes()
+    try:
+        with path.open("xb") as sheet:
+            sheet.write(content)
+    except FileExistsError:
+        if path.is_symlink() or not path.is_file():
+            raise UploaderError(f"{path} must be a regular file, not a directory or link")
+    return path
 
 
 def init(
@@ -191,15 +206,17 @@ def init(
         "created_at": now_iso(),
     }
     result = "pass" if not errors else "fail"
-    if result == "pass":
-        ws.ensure()
-        ws.provenance.write_text(json.dumps(prov, indent=2) + "\n", encoding="utf-8")
-    ws.write_evidence(
-        "init", result, {"errors": errors, "warnings": warnings, "provenance": prov}
-    )
-    return {
+    response = {
         "result": result,
         "errors": errors,
         "warnings": warnings,
         "workspace": str(ws.root),
     }
+    if result == "pass":
+        ws.ensure()
+        response["checklist"] = str(_start_checklist(ws))
+        ws.provenance.write_text(json.dumps(prov, indent=2) + "\n", encoding="utf-8")
+    ws.write_evidence(
+        "init", result, {"errors": errors, "warnings": warnings, "provenance": prov}
+    )
+    return response

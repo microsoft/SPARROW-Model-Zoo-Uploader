@@ -50,15 +50,23 @@ For what to prepare and how the zoo review works, read the [submission guide](do
 Open your agent in an empty folder and paste this prompt, with your model filled in:
 
 ```text
-Get https://github.com/microsoft/SPARROW-Model-Zoo-Uploader and follow its skill,
-skills/sparrow-model-uploader/SKILL.md, to convert my model and submit it to the
-Sparrow model zoo's Hugging Face submission repository. Set up every tool you need yourself, explain each step to me in
-plain words, and ask me before installing anything that needs administrator rights.
+Get https://github.com/microsoft/SPARROW-Model-Zoo-Uploader and follow
+skills/sparrow-model-uploader/SKILL.md. Show me the upload checklist and work
+through it one step at a time for this model only. Set up the required tools;
+ask before administrator installs. Do nothing extra unless the current step
+cannot proceed without it or I explicitly approve it. Return to that step
+immediately afterwards. Show me the preview and wait for my approval before
+uploading publicly to the Sparrow model zoo's Hugging Face submission repository.
+Finish by giving me the pull request link and checking its status.
 
 My model: <download link, file path, or model name>
 ```
 
-That is the whole setup. The agent reads the skill in this repository and takes it from there.
+The [upload checklist](skills/sparrow-model-uploader/references/upload-checklist.md) is also
+your progress record. `init` creates a local `UPLOAD_CHECKLIST.md` in the model workspace.
+The agent updates it by hand. To resume, point the agent at that file and say
+*"Resume this upload at the first unfinished check. Check for an existing submission first."*
+If you only want a local file, say so in the starter prompt instead of asking to submit.
 
 ### What happens next
 
@@ -69,8 +77,8 @@ That is the whole setup. The agent reads the skill in this repository and takes 
 | Converts the model to ONNX and builds the engine bundle | Nothing |
 | Runs the original and the converted model on your images and compares the results | Point it to your images |
 | Writes the model card and packages everything with the evidence | Read and correct the model card |
-| Checks your Hugging Face login, shows exactly what will be uploaded, and submits only after you confirm | Log in to Hugging Face yourself, then say yes |
-| Reports the zoo reviewer's comments and fixes what they ask for | Nothing, unless asked |
+| Shows the exact upload preview and waits | Decide whether to make those files public; log in to Hugging Face yourself if needed |
+| Submits once, gives you the pull request link and reports its status | No action until review. Ask separately if you want help responding |
 
 If a check fails, the agent fixes the cause and runs it again; it is not allowed to loosen a
 check to get a pass. If the engine cannot run your kind of model, the agent stops and drafts a
@@ -104,10 +112,10 @@ sparrow-uploader install-skill --dest /path/to/skills
 
 ### For AI agents reading this
 
-Start at [`skills/sparrow-model-uploader/SKILL.md`](skills/sparrow-model-uploader/SKILL.md) and
-follow its stages in order. Stage S0 sets up the user's environment from nothing. Use the
-`sparrow-uploader` commands for every check; do not write your own. Ask before any install that
-needs administrator rights, and never ask the user to paste a token into the conversation.
+Start at [the skill](skills/sparrow-model-uploader/SKILL.md). Use its checklist, not the
+overview below, to decide the next action. Resume from the saved row and actual evidence,
+not by repeating setup or submission. Use `sparrow-uploader` for every check. Never ask the
+user to paste a token into the conversation.
 
 ## How it works
 
@@ -119,8 +127,8 @@ The repository contains two parts:
   conversion itself is agent work.
 - **The `sparrow-uploader` command-line tool.** It runs the fixed checks the same way for every
   model: ONNX validation, engine manifest generation, a run in the real engine, parity against
-  the original model, bundle lint, packaging, verification and submission. Every command writes
-  an evidence file, and the submission package carries that evidence to the zoo reviewer.
+  the original model, bundle lint, packaging, verification and submission. The submission
+  carries the check results to the zoo reviewer, not your working checklist.
 
 The agent calls the tool for every check. The steps:
 
@@ -139,9 +147,9 @@ flowchart LR
     E -. blocking lint item .-> C
 ```
 
-Each step writes `.sparrow-upload/<model_id>/evidence/<step>.json` with a result of `pass`,
-`warn`, `fail` or `skipped`. Dotted arrows show early exits and where the agent goes back when a check fails. A failed gate is
-fixed at its cause; the skill forbids loosening a threshold to get a pass.
+Check results live in `.sparrow-upload/<model_id>/evidence/`. The agent checks the result,
+not just the exit code. Dotted arrows show early exits and where to return after a failure.
+Fix the cause; do not loosen the threshold.
 
 ## Manual workflow (command line)
 
@@ -196,6 +204,7 @@ sparrow-uploader scaffold --model-id $M --labels labels.txt --license-file LICEN
 sparrow-uploader smoke --model-id $M
 sparrow-uploader parity raw --model-id $M --source-torchscript model.pt
 sparrow-uploader parity pipeline --model-id $M --reference reference_predictions.json
+sparrow-uploader lint --model-id $M                       # review warnings and duplicates
 sparrow-uploader prepare-submit --model-id $M --out dist   # lint, package, verify, upload preview
 ```
 
@@ -234,7 +243,7 @@ sparrow-uploader status --model-id my-detector                      # review sta
 ```
 
 `submit` prints the pull request link and a `next_command` for `status` with the actual
-repository and pull request number.
+repository and pull request number. If checking status fails, retry only `status`, not `submit`.
 
 The pull request and its files are **public** as soon as they are uploaded, before any review.
 Submit only weights you are allowed to redistribute. Pull requests are never merged: the zoo

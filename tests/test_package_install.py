@@ -1,8 +1,9 @@
 import json
+import re
 import zipfile
+from pathlib import Path
 
-
-from conftest import make_classifier
+from conftest import INIT, make_classifier
 from sparrow_uploader.workspace import Workspace
 
 
@@ -48,15 +49,19 @@ def _package(run, mid, tmp_path):
 
 def test_package_verify_roundtrip(run, initialised, tmp_path):
     mid, ws = _bundle(run, initialised, tmp_path)
+    checklist = ws.root / "UPLOAD_CHECKLIST.md"
+    checklist.write_text("Private note about a blocker", encoding="utf-8")
     z = _package(run, mid, tmp_path)
     rc, out = run("verify", str(z))
     assert rc == 0, out
     with zipfile.ZipFile(z) as zf:
         names = zf.namelist()
         assert f"bundle/general/classifier/{mid}/labels.txt" in names
+        assert all(checklist.name not in name for name in names)
         for n in names:
             if n.endswith((".json", ".toml", ".md", ".txt")):
                 text = zf.read(n).decode()
+                assert "Private note about a blocker" not in text
                 assert str(tmp_path) not in text, n
                 assert str(ws.root) not in text, n
 
@@ -114,6 +119,44 @@ def test_install_skill_dest(run, tmp_path):
     assert rc == 2  # exists without --force
     rc, _ = run("install-skill", "--dest", str(tmp_path / "skills"), "--force")
     assert rc == 0
+
+
+def test_init_gives_the_agent_the_installed_checklist_and_keeps_progress(run, tmp_path):
+    rc, installed = run("install-skill", "--dest", str(tmp_path / "skills"))
+    assert rc == 0, installed
+    skill = Path(installed["installed"])
+    args = ("init", "--model-id", "forest-v3", "--task", "classifier", "--domain", "general", *INIT)
+    rc, out = run(*args)
+    assert rc == 0, out
+    path = Path(out["checklist"])
+    assert path == run.ws / "forest-v3" / "UPLOAD_CHECKLIST.md"
+    sheet = path.read_text(encoding="utf-8")
+    assert sheet == (skill / "references" / "upload-checklist.md").read_text(encoding="utf-8")
+    manual = (skill / "SKILL.md").read_text(encoding="utf-8")
+    steps = re.findall(r"^- \[ \] (S\d+)\b", sheet, re.M)
+    assert steps and steps == re.findall(r"^### (S\d+)\b", manual, re.M)
+
+    progress = sheet + "\nS10: waiting for a decision on the classifier difference.\n"
+    path.write_text(progress, encoding="utf-8")
+    rc, resumed = run(*args, "--force")
+    assert rc == 0 and resumed["checklist"] == str(path)
+    assert path.read_text(encoding="utf-8") == progress
+
+
+def test_failed_intake_does_not_start_a_checklist(run):
+    rc, out = run(
+        "init", "--model-id", "bad", "--task", "classifier", "--domain", "general",
+        "--license", "MIT", "--source", "not a URL", "--developer", "Test Lab",
+    )
+    assert rc == 1 and "checklist" not in out
+    assert not (run.ws / "bad" / "UPLOAD_CHECKLIST.md").exists()
+
+
+def test_init_refuses_a_directory_in_place_of_the_checklist(run):
+    (run.ws / "forest" / "UPLOAD_CHECKLIST.md").mkdir(parents=True)
+    rc, out = run("init", "--model-id", "forest", "--task", "classifier", "--domain", "general", *INIT)
+    assert rc == 2 and "UPLOAD_CHECKLIST.md" in out["error"]
+    assert not (run.ws / "forest" / "PROVENANCE.json").exists()
 
 
 def test_capabilities_json(run):

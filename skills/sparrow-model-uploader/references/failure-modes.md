@@ -5,7 +5,7 @@
 | S0 | `spe` not found | sparrow-engine not installed | Not on PyPI. Follow the install hint `doctor` prints: Homebrew tap, or the GitHub release tarball with its `bin/` on PATH |
 | S0 | Python too old | Python < 3.11 | `uv python install 3.12` |
 | S1 | only a code licence is known | weights licence not stated upstream | Ask the user; check the model page and the weights release. Unknown → stop |
-| S1 | `CC-BY-NC-*`, "research only" | non-redistributable weights | Stop; the zoo cannot admit the model |
+| S1 | `CC-BY-NC-*`, "research only" | non-commercial terms | Record the terms. Do not assume permission to redistribute; resolve that before public upload |
 | S3 | checkpoint loads but no model class | custom repo code needed | Ask for the repo URL and commit; install it in the export env |
 | S4 | `Unsupported op XlaCallModule` | JAX/StableHLO SavedModel | See conversion-recipes.md (JAX); else engine gap |
 | S4 | `Op type not known` / exporter op error | opset too low or unsupported op | Re-export with opset 18; replace the op in a wrapper |
@@ -23,6 +23,9 @@
 | S10 | detector boxes offset or scaled | reference bbox not normalised to the original image | Normalise reference boxes by original width/height |
 | S10 | "reference has no entry for N files" | reference keys not relative to the image folder, or images skipped by the upstream script | Use paths relative to the parity folder |
 | S11 | TODO lines in MODEL_CARD.md | card not filled in | Write the sections; ask the user for unknown facts |
-| S11 | model id already in catalogue | id clash with a published model | Choose a new id; re-run from `init --force` |
+| S11 | model id already in catalogue | possible duplicate | Check the named entry at S10. Do not silently rename it; confirm any new id with the user and use a separate workspace |
 | S11 | onnx newer than validate evidence | model replaced after validate | Re-run `validate` and the later stages |
-| S12 | `verify` hash mismatch | bundle edited after `package` | Re-run `package` |
+| S12 | `verify` hash mismatch | bundle edited after `package` | Recheck affected rows and run `prepare-submit` again; discard the old preview |
+| S13 | no answer or approval for a different preview | no consent to these files | Wait here. Never infer consent from the original upload request |
+| S14 | upload outcome unknown | interrupted send | Check the receipt and the existing request; if unresolved, ask the user. Do not resend |
+| S14 | `status` failed after submission | review state unknown | Keep the receipt and retry only `status` for that repository and request |

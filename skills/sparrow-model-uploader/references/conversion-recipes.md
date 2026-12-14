@@ -113,7 +113,7 @@ Raw parity:
   the upstream environment, save them as `inputs.npy` (float32, `[N, 3, H, W]`, 0–1), then
   `parity raw --model-id ID --input-npy inputs.npy --source-onnx upstream_nms.onnx`.
   Box coordinates are in input pixels (hundreds), so a 1e-3 absolute gate is tight: report the
-  measured delta and `max_abs_delta_relative`; pipeline parity (S10) is the deciding gate here.
+  measured delta and `max_abs_delta_relative`. Both raw parity (S9) and pipeline parity (S10) are required.
 - Top-k / NMS-free outputs (`[B, 300, 6]`, `[B, N, 6]`): rows with near-equal scores (often the
   zero-score padding rows) come out in a different order from two runtimes, and an all-channel
   comparison then fails with deltas of hundreds of pixels although the detections agree. Add
